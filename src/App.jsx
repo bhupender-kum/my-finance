@@ -115,8 +115,8 @@ create extension if not exists "pgcrypto";
 create table if not exists public.expense_transactions (
   id uuid primary key default gen_random_uuid(),
   user_id uuid references auth.users(id) on delete cascade not null,
-  date date not null,
-  name text not null,
+  tx_date date not null,
+  description text not null,
   category text not null,
   subcategory text,
   amount numeric(12,2) not null check (amount >= 0),
@@ -455,11 +455,19 @@ export default function App() {
     setIsLoadingCloud(true);
     try {
       const [expRes, incRes, emiRes] = await Promise.all([
-        client.from('expense_transactions').select().eq('user_id', user.id).order('date', { ascending: false }),
+        client.from('expense_transactions').select().eq('user_id', user.id).order('tx_date', { ascending: false }),
         client.from('income_transactions').select().eq('user_id', user.id).order('date', { ascending: false }),
         client.from('emi_records').select().eq('user_id', user.id)
       ]);
-      if (Array.isArray(expRes.data) && expRes.data.length) setExpenses(expRes.data);
+      if (Array.isArray(expRes.data) && expRes.data.length) {
+        setExpenses(
+          expRes.data.map((row) => ({
+            ...row,
+            date: row.tx_date || row.date,
+            name: row.description || row.name
+          }))
+        );
+      }
       if (Array.isArray(incRes.data) && incRes.data.length) setIncomes(incRes.data);
       if (Array.isArray(emiRes.data) && emiRes.data.length) setEmis(emiRes.data);
       setSyncMessage('Synced with Supabase');
@@ -633,8 +641,29 @@ export default function App() {
     };
     setExpenses((prev) => [entry, ...prev]);
     if (supabaseClient && authUser?.id) {
-      const { id, ...dbPayload } = entry;
-      await supabaseClient.from('expense_transactions').insert({ ...dbPayload, user_id: authUser.id }).select().single();
+      const dbPayload = {
+        user_id: authUser.id,
+        tx_date: entry.date,
+        description: entry.name,
+        category: entry.category,
+        subcategory: entry.subcategory,
+        amount: entry.amount,
+        method: entry.method,
+        remarks: entry.remarks || ''
+      };
+      const { data, error } = await supabaseClient
+        .from('expense_transactions')
+        .insert(dbPayload)
+        .select()
+        .single();
+      if (error) {
+        setSyncMessage(`Save failed: ${error.message || JSON.stringify(error)}`);
+      } else if (data?.id) {
+        setExpenses((prev) =>
+          prev.map((item) => (item.id === entry.id ? { ...item, id: data.id } : item))
+        );
+        setSyncMessage('Expense saved to Supabase!');
+      }
     }
     setNewExpense({ ...newExpense, name: '', amount: '', remarks: '' });
     setActiveTab('transactions');
