@@ -57,6 +57,15 @@ const CATEGORY_COLORS = {
 
 const SALARY_PROFILES = [
   {
+    id: 'profile_custom',
+    name: 'Fresh Start: ₹0 (New User)',
+    period: 'Custom / Empty',
+    salary: 0,
+    sendToHome: 0,
+    foodBudget: 0,
+    miscBudget: 0
+  },
+  {
     id: 'profile_a',
     name: 'Profile A: ₹35,000',
     period: 'Up to Dec 2026',
@@ -195,6 +204,7 @@ export default function App() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [selectedMonth, setSelectedMonth] = useState('2026-12');
   const [activeProfileId, setActiveProfileId] = useState('profile_a');
+  const [customSalaryInput, setCustomSalaryInput] = useState('');
 
   const [expenses, setExpenses] = useState(() => {
     try {
@@ -556,6 +566,22 @@ export default function App() {
     const profile = SALARY_PROFILES.find((p) => p.id === profileId);
     if (!profile) return;
 
+    if (profileId === 'profile_custom') {
+      setExpenses([]);
+      setIncomes([]);
+      setBudgets([
+        { category: 'Travel', planned: 0 },
+        { category: 'Food', planned: 0 },
+        { category: 'Shopping', planned: 0 },
+        { category: 'Miscellaneous', planned: 0 }
+      ]);
+      setEmis([
+        { id: 'home', name: 'Send to Home', amount: 0, dueDay: 5, endPeriod: 'Every month (Flexible)', status: 'Pending', flexible: true }
+      ]);
+      setSyncMessage('Started fresh with ₹0! Add your own income, expenses, and EMIs.');
+      return;
+    }
+
     if (profileId === 'profile_b') {
       setSelectedMonth('2027-01');
       setExpenses([]);
@@ -590,6 +616,29 @@ export default function App() {
       setBudgets(INITIAL_BUDGETS);
       setEmis(INITIAL_EMIS);
     }
+  };
+
+  // Flexible custom monthly salary setter for any user
+  const handleApplyCustomSalary = async (e) => {
+    e.preventDefault();
+    const val = Number(customSalaryInput);
+    if (isNaN(val) || val < 0) return;
+    const entry = {
+      id: `inc-sal-${Date.now()}`,
+      date: `${selectedMonth}-01`,
+      source: 'Monthly Salary (Custom)',
+      amount: val,
+      type: 'Salary',
+      method: 'Net Banking',
+      remarks: 'Set via Custom Salary'
+    };
+    setIncomes((prev) => [entry, ...prev.filter((i) => i.date !== `${selectedMonth}-01` || !i.source.includes('Monthly Salary'))]);
+    if (supabaseClient && authUser?.id) {
+      const { id, ...dbPayload } = entry;
+      await supabaseClient.from('income_transactions').insert({ ...dbPayload, user_id: authUser.id }).select().single();
+    }
+    setCustomSalaryInput('');
+    setSyncMessage(`Monthly salary set to ${formatINR(val)}!`);
   };
 
   // Filtered data by month
@@ -1065,47 +1114,87 @@ export default function App() {
           )}
 
           {activeTab === 'income' && (
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-              <form onSubmit={handleAddIncome} className="bg-white p-5 rounded-xl border border-slate-200 space-y-3">
-                <h3 className="font-semibold">Add Income</h3>
-                <input
-                  type="date"
-                  value={newIncome.date}
-                  onChange={(e) => setNewIncome({ ...newIncome, date: e.target.value })}
-                  className="w-full border rounded-lg px-3 py-2 text-sm"
-                  required
-                />
-                <input
-                  type="text"
-                  placeholder="Source (e.g. Salary, Bonus)"
-                  value={newIncome.source}
-                  onChange={(e) => setNewIncome({ ...newIncome, source: e.target.value })}
-                  className="w-full border rounded-lg px-3 py-2 text-sm"
-                  required
-                />
-                <input
-                  type="number"
-                  placeholder="Amount (₹)"
-                  value={newIncome.amount}
-                  onChange={(e) => setNewIncome({ ...newIncome, amount: e.target.value })}
-                  className="w-full border rounded-lg px-3 py-2 text-sm"
-                  required
-                />
-                <button type="submit" className="w-full bg-emerald-600 text-white py-2 rounded-lg text-sm font-medium">
-                  Add Income
-                </button>
-              </form>
-              <div className="bg-white p-5 rounded-xl border border-slate-200 space-y-3">
-                <h3 className="font-semibold">Income Entries</h3>
-                {monthIncomes.map((inc) => (
-                  <div key={inc.id} className="flex justify-between items-center p-3 bg-slate-50 rounded-lg text-sm">
-                    <div>
-                      <p className="font-medium">{inc.source}</p>
-                      <p className="text-xs text-slate-500">{inc.date}</p>
-                    </div>
-                    <p className="font-bold text-emerald-600">{formatINR(inc.amount)}</p>
-                  </div>
-                ))}
+            <div className="space-y-6">
+              {/* Flexible Custom Salary Bar for New / Any Users */}
+              <div className="bg-emerald-50 border border-emerald-200 p-5 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div>
+                  <h3 className="font-semibold text-emerald-900">Set Your Own Monthly Salary</h3>
+                  <p className="text-xs text-emerald-700 mt-0.5">
+                    New user? Start fresh at ₹0 or enter your exact monthly salary for <strong>{selectedMonth}</strong>.
+                  </p>
+                </div>
+                <form onSubmit={handleApplyCustomSalary} className="flex flex-wrap items-center gap-2">
+                  <input
+                    type="number"
+                    min="0"
+                    placeholder="e.g. 45000"
+                    value={customSalaryInput}
+                    onChange={(e) => setCustomSalaryInput(e.target.value)}
+                    className="w-36 bg-white border border-emerald-300 rounded-lg px-3 py-2 text-sm outline-none"
+                    required
+                  />
+                  <button
+                    type="submit"
+                    className="bg-emerald-600 text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-emerald-700"
+                  >
+                    Set Salary
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleSwitchProfile('profile_custom')}
+                    className="bg-white border border-slate-300 text-slate-700 px-3 py-2 rounded-lg text-sm font-medium hover:bg-slate-50"
+                  >
+                    Reset to ₹0
+                  </button>
+                </form>
+              </div>
+
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <form onSubmit={handleAddIncome} className="bg-white p-5 rounded-xl border border-slate-200 space-y-3">
+                  <h3 className="font-semibold">Add Income</h3>
+                  <input
+                    type="date"
+                    value={newIncome.date}
+                    onChange={(e) => setNewIncome({ ...newIncome, date: e.target.value })}
+                    className="w-full border rounded-lg px-3 py-2 text-sm"
+                    required
+                  />
+                  <input
+                    type="text"
+                    placeholder="Source (e.g. Salary, Bonus)"
+                    value={newIncome.source}
+                    onChange={(e) => setNewIncome({ ...newIncome, source: e.target.value })}
+                    className="w-full border rounded-lg px-3 py-2 text-sm"
+                    required
+                  />
+                  <input
+                    type="number"
+                    placeholder="Amount (₹)"
+                    value={newIncome.amount}
+                    onChange={(e) => setNewIncome({ ...newIncome, amount: e.target.value })}
+                    className="w-full border rounded-lg px-3 py-2 text-sm"
+                    required
+                  />
+                  <button type="submit" className="w-full bg-emerald-600 text-white py-2 rounded-lg text-sm font-medium">
+                    Add Income
+                  </button>
+                </form>
+                <div className="bg-white p-5 rounded-xl border border-slate-200 space-y-3">
+                  <h3 className="font-semibold">Income Entries</h3>
+                  {monthIncomes.length === 0 ? (
+                    <p className="text-sm text-slate-400 py-4 text-center">No income entries yet for {selectedMonth}. Set your salary above or add one!</p>
+                  ) : (
+                    monthIncomes.map((inc) => (
+                      <div key={inc.id} className="flex justify-between items-center p-3 bg-slate-50 rounded-lg text-sm">
+                        <div>
+                          <p className="font-medium">{inc.source}</p>
+                          <p className="text-xs text-slate-500">{inc.date}</p>
+                        </div>
+                        <p className="font-bold text-emerald-600">{formatINR(inc.amount)}</p>
+                      </div>
+                    ))
+                  )}
+                </div>
               </div>
             </div>
           )}
