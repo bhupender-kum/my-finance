@@ -995,6 +995,17 @@ export default function App() {
 
           {activeTab === 'transactions' && (
             <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
+              {syncMessage && (
+                <div
+                  className={`px-4 py-2 text-xs font-medium border-b ${
+                    syncMessage.toLowerCase().includes('fail') || syncMessage.toLowerCase().includes('could not')
+                      ? 'bg-rose-50 text-rose-700 border-rose-200'
+                      : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                  }`}
+                >
+                  {syncMessage}
+                </div>
+              )}
               <div className="p-4 border-b flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <h3 className="font-semibold">Daily Transactions ({monthExpenses.length})</h3>
