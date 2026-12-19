@@ -217,6 +217,7 @@ export default function App() {
   const [supabaseUrl, setSupabaseUrl] = useState('');
   const [supabaseAnonKey, setSupabaseAnonKey] = useState('');
   const [supabaseStatus, setSupabaseStatus] = useState('disconnected');
+  const [supabaseError, setSupabaseError] = useState('');
   const [copiedSql, setCopiedSql] = useState(false);
   const [syncMessage, setSyncMessage] = useState('');
 
@@ -868,8 +869,8 @@ export default function App() {
         <ResponsiveContainer width="100%" height="100%">
           <BarChart data={categoryTotals}>
             <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-            <XAxis dataKey="name" />
-            <YAxis />
+            <XAxis dataKey="name" tick={{ fontSize: 12 }} />
+            <YAxis tick={{ fontSize: 12 }} />
             <Tooltip formatter={(val) => formatINR(val)} />
             <Bar dataKey="value" fill="#059669" radius={[8, 8, 0, 0]} />
           </BarChart>
@@ -879,17 +880,19 @@ export default function App() {
   );
 
   const renderAiAdvisor = () => (
-    <div className="bg-white rounded-2xl border border-slate-200 shadow-sm flex flex-col h-[520px]">
+    <div className="max-w-3xl bg-white rounded-2xl border border-slate-200 shadow-sm flex flex-col h-[520px]">
       <div className="p-4 border-b border-slate-200 flex items-center gap-2">
         <Sparkles className="w-5 h-5 text-emerald-600" />
-        <h3 className="font-semibold text-slate-900">AI Personal Finance Advisor</h3>
+        <h3 className="font-semibold text-slate-900">AI Finance Advisor</h3>
       </div>
-      <div className="flex-1 p-4 overflow-y-auto space-y-3">
-        {aiMessages.map((m, i) => (
+      <div className="flex-1 overflow-y-auto p-4 space-y-3">
+        {aiMessages.map((m, idx) => (
           <div
-            key={i}
+            key={idx}
             className={`max-w-[85%] rounded-2xl px-4 py-2.5 text-sm ${
-              m.role === 'user' ? 'bg-slate-900 text-white ml-auto' : 'bg-slate-100 text-slate-800'
+              m.role === 'user'
+                ? 'ml-auto bg-emerald-600 text-white'
+                : 'bg-slate-100 text-slate-800'
             }`}
           >
             {m.text}
@@ -901,15 +904,47 @@ export default function App() {
           type="text"
           value={aiInput}
           onChange={(e) => setAiInput(e.target.value)}
-          placeholder="Ask e.g. Where can I reduce my spending?"
-          className="flex-1 border border-slate-300 rounded-xl px-3 py-2 text-sm"
+          placeholder="Ask: Where can I reduce spending?"
+          className="flex-1 border border-slate-300 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
         />
-        <button type="submit" className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl">
-          <Send className="w-4 h-4" />
+        <button
+          type="submit"
+          className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-sm font-semibold flex items-center gap-1.5"
+        >
+          <Send className="w-4 h-4" /> Send
         </button>
       </form>
     </div>
   );
+
+  const handleTestSupabase = async () => {
+    const cleanUrl = supabaseUrl.trim().replace(/\/rest\/v1\/?$/, '').replace(/\/+$/, '');
+    const key = supabaseAnonKey.trim();
+    if (!cleanUrl || !key) {
+      setSupabaseStatus('error');
+      setSupabaseError('Please enter both Project URL and Anon Key.');
+      return;
+    }
+    setSupabaseUrl(cleanUrl);
+    setSupabaseStatus('testing');
+    setSupabaseError('');
+    try {
+      const headers = { apikey: key };
+      if (key.startsWith('eyJ')) {
+        headers.Authorization = `Bearer ${key}`;
+      }
+      const res = await fetch(`${cleanUrl}/auth/v1/settings`, { headers });
+      if (res.ok) {
+        setSupabaseStatus('connected');
+      } else {
+        setSupabaseStatus('error');
+        setSupabaseError(`Supabase responded with status ${res.status}. Double-check your Anon / Publishable Key.`);
+      }
+    } catch {
+      setSupabaseStatus('error');
+      setSupabaseError('Network error — check your Project URL.');
+    }
+  };
 
   const renderSettings = () => (
     <div className="space-y-6">
@@ -921,16 +956,28 @@ export default function App() {
           </h4>
           <span
             className={`text-xs font-semibold px-2.5 py-1 rounded-full ${
-              supabaseStatus === 'connected' ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-600'
+              supabaseStatus === 'connected'
+                ? 'bg-emerald-100 text-emerald-700'
+                : supabaseStatus === 'testing'
+                ? 'bg-blue-100 text-blue-700'
+                : supabaseStatus === 'error'
+                ? 'bg-rose-100 text-rose-700'
+                : 'bg-slate-100 text-slate-600'
             }`}
           >
-            {supabaseStatus === 'connected' ? 'Connected' : 'Local Mode'}
+            {supabaseStatus === 'connected'
+              ? 'Live Connected'
+              : supabaseStatus === 'testing'
+              ? 'Testing...'
+              : supabaseStatus === 'error'
+              ? 'Connection Failed'
+              : 'Local Mode'}
           </span>
         </div>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
           <input
             type="text"
-            placeholder="VITE_SUPABASE_URL"
+            placeholder="https://your-project.supabase.co"
             value={supabaseUrl}
             onChange={(e) => setSupabaseUrl(e.target.value)}
             className="border border-slate-300 rounded-xl px-3 py-2 text-sm"
@@ -943,12 +990,16 @@ export default function App() {
             className="border border-slate-300 rounded-xl px-3 py-2 text-sm"
           />
         </div>
+        {supabaseError && (
+          <p className="text-xs font-medium text-rose-600">{supabaseError}</p>
+        )}
         <div className="flex flex-wrap gap-2">
           <button
-            onClick={() => setSupabaseStatus(supabaseUrl && supabaseAnonKey ? 'connected' : 'disconnected')}
-            className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-xl"
+            onClick={handleTestSupabase}
+            disabled={supabaseStatus === 'testing'}
+            className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-xs font-semibold rounded-xl"
           >
-            Test &amp; Connect Supabase
+            {supabaseStatus === 'testing' ? 'Testing...' : 'Test & Connect Supabase'}
           </button>
           <button
             onClick={async () => {
