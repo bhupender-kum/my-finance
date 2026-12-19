@@ -464,7 +464,8 @@ export default function App() {
           expRes.data.map((row) => ({
             ...row,
             date: row.tx_date || row.date,
-            name: row.description || row.name
+            name: row.description || row.name,
+            method: row.payment_method || row.method || 'UPI'
           }))
         );
       }
@@ -649,6 +650,7 @@ export default function App() {
         subcategory: entry.subcategory,
         amount: entry.amount,
         method: entry.method,
+        payment_method: entry.method,
         remarks: entry.remarks || ''
       };
       const { data, error } = await supabaseClient
